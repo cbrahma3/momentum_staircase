@@ -1,3 +1,27 @@
+railway-deployment-and-system-health-monitoring-2998e
+from flask import Blueprint, jsonify, request
+from app.broker.angel import angel_broker
+from app.broker.delta import delta_broker
+from app.alerts.telegram import telegram_bot
+from app.strategy.engine import strategy_engine
+from app.models import db, Settings, Trade, Signal
+from datetime import datetime
+import logging
+
+api = Blueprint('api', __name__)
+logger = logging.getLogger(__name__)
+
+@api.route('/health')
+def health_check():
+    """System health check"""
+    return jsonify({
+        'status': 'healthy',
+        'timestamp': datetime.now().isoformat(),
+        'services': {
+            'database': 'connected' if db else 'disconnected',
+            'engine': 'running' if strategy_engine.running else 'stopped'
+        }
+    })
 import json
 from datetime import datetime, date
 from flask import Blueprint, request, jsonify
@@ -39,129 +63,175 @@ def save_settings():
     ]
     int_fields = ["num_lots", "max_trades_per_day", "max_open_positions"]
     float_fields = ["entry_buffer", "max_daily_loss", "max_daily_profit"]
+main
 
-    for field in bool_fields:
-        if field in data:
-            val = data[field]
-            if isinstance(val, str):
-                data[field] = val.lower() in ("true", "1", "yes", "on")
-            else:
-                data[field] = bool(val)
-
-    for field in int_fields:
-        if field in data:
-            try:
-                data[field] = int(data[field])
-            except (ValueError, TypeError):
-                pass
-
-    for field in float_fields:
-        if field in data:
-            try:
-                data[field] = float(data[field])
-            except (ValueError, TypeError):
-                pass
-
-    # Validate: can't have both paper and live enabled simultaneously
-    if data.get("live_trading") and data.get("paper_trading"):
-        data["paper_trading"] = False
-
-    for key, value in data.items():
-        Settings.set(key, value)
-
-    # Emit to connected clients
+@api.route('/angel/status')
+def angel_status():
+    """Get Angel One connection status"""
     try:
-        from app import socketio
-        socketio.emit("settings_update", Settings.get_all())
-    except Exception:
-        pass
+        diag = angel_broker.get_diagnostics()
+        return jsonify(diag)
+    except Exception as e:
+        logger.error(f"Angel status error: {e}")
+        return jsonify({'connected': False, 'error': str(e)}), 500
 
-    return _ok(Settings.get_all(), "Settings saved")
+@api.route('/delta/status')
+def delta_status():
+    """Get Delta Exchange connection status"""
+    try:
+        diag = delta_broker.get_diagnostics()
+        return jsonify(diag)
+    except Exception as e:
+        logger.error(f"Delta status error: {e}")
+        return jsonify({'connected': False, 'error': str(e)}), 500
 
-
-# ── Trades ────────────────────────────────────────────────────────────────────
-
-@api_bp.route("/trades/open", methods=["GET"])
-def get_open_trades():
-    trades = Trade.query.filter(
-        Trade.status.in_(["OPEN", "PARTIAL", "PENDING"])
-    ).order_by(Trade.created_at.desc()).all()
-    return _ok([t.to_dict() for t in trades])
-
-
-@api_bp.route("/trades/history", methods=["GET"])
-def get_trade_history():
-    page = request.args.get("page", 1, type=int)
-    per_page = request.args.get("per_page", 50, type=int)
-    mode = request.args.get("mode", None)
-
-    query = Trade.query.filter(Trade.status.in_(["CLOSED", "CANCELLED"]))
-    if mode:
-        query = query.filter_by(mode=mode)
-
-    trades = query.order_by(Trade.created_at.desc()).limit(per_page).offset((page - 1) * per_page).all()
-    total = Trade.query.filter(Trade.status.in_(["CLOSED", "CANCELLED"])).count()
-
-    return _ok({
-        "trades": [t.to_dict() for t in trades],
-        "total": total,
-        "page": page,
-        "per_page": per_page,
-    })
-
-
-@api_bp.route("/trades/<trade_id>/exit", methods=["POST"])
-def manual_exit(trade_id):
-    trade = Trade.query.filter_by(trade_id=trade_id).first()
-    if not trade:
-        return _err("Trade not found", 404)
-
-    if trade.status not in ("OPEN", "PARTIAL", "PENDING"):
-        return _err(f"Trade is already {trade.status}")
-
-    mode = trade.mode
-
-    if trade.status == "PENDING":
-        trade.status = "CANCELLED"
+@api.route('/delta/timeframe', methods=['POST'])
+def set_delta_timeframe():
+    """Set Delta Exchange timeframe"""
+    try:
+        data = request.json
+        tf = data.get('timeframe', '3m')
+        
+        # Validate timeframe
+        valid_tfs = ['1m', '3m', '5m', '15m', '30m', '1h', '4h']
+        if tf not in valid_tfs:
+            return jsonify({'success': False, 'error': 'Invalid timeframe'}), 400
+        
+        # Update in database
+        setting = Settings.query.filter_by(key='timeframe').first()
+        if not setting:
+            setting = Settings(key='timeframe', value=tf)
+            db.session.add(setting)
+        else:
+            setting.value = tf
+        
         db.session.commit()
-        return _ok(trade.to_dict(), "Trade cancelled")
+        
+        # Update delta broker
+        delta_broker.set_timeframe(tf)
+        
+        logger.info(f"Timeframe changed to: {tf}")
+        return jsonify({'success': True, 'timeframe': tf})
+    except Exception as e:
+        logger.error(f"Set timeframe error: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
-    # Get current price
-    from app.broker.symbols import find_option_token, expiry_from_setting
-    info = find_option_token(
-        trade.underlying, trade.strike, trade.option_type,
-        expiry_from_setting("current_weekly"),
-    )
-    exit_price = 0.0
-    if info and mode == "live":
-        exit_price = broker.get_ltp(info["token"], info.get("exchange", "NFO"))
-    elif trade.entry_price:
-        exit_price = trade.entry_price  # Paper fallback
-
-    if exit_price <= 0:
-        exit_price = trade.entry_price or 0
-
-    from app.strategy.engine import _exit_trade, _log
-    _exit_trade(trade, exit_price, "MANUAL", mode)
-
-    return _ok(trade.to_dict(), "Trade exited manually")
-
-
-# ── Stats ─────────────────────────────────────────────────────────────────────
-
-@api_bp.route("/stats/daily", methods=["GET"])
-def daily_stats():
-    today_str = date.today().isoformat()
-    stats = DailyStats.query.filter_by(date=today_str).first()
-    if not stats:
-        return _ok({
-            "date": today_str,
-            "trades_taken": 0,
-            "winning_trades": 0,
-            "losing_trades": 0,
-            "realized_pnl": 0.0,
-            "mode": Settings.get("paper_trading", True) and "paper" or "live",
+@api.route('/delta/candles/<symbol>')
+def get_delta_candles(symbol):
+    """Get candles for a symbol"""
+    try:
+        tf = request.args.get('timeframe', delta_broker.timeframe)
+        limit = int(request.args.get('limit', 50))
+        
+        candles = delta_broker.get_candles(symbol, timeframe=tf, limit=limit)
+        
+        return jsonify({
+            'symbol': symbol,
+            'timeframe': tf,
+            'count': len(candles),
+            'candles': [
+                {
+                    'time': c['timestamp'].isoformat(),
+                    'open': c['open'],
+                    'high': c['high'],
+                    'low': c['low'],
+                    'close': c['close'],
+                    'volume': c['volume']
+                } for c in candles
+            ]
         })
+    except Exception as e:
+        logger.error(f"Get candles error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@api.route('/telegram/test', methods=['POST'])
+def send_telegram_test():
+    """Send a test Telegram message"""
+    try:
+        if not telegram_bot:
+            return jsonify({'success': False, 'error': 'Telegram bot not initialized'}), 500
+        
+        message = (
+            "🧪 *TEST ALERT*\n\n"
+            "System is working correctly.\n"
+            f"Time: {datetime.now().strftime('%H:%M:%S')}\n"
+            "Mode: PAPER TRADING"
+        )
+        
+        result = telegram_bot.send_message(message)
+        return jsonify({'success': result, 'message': 'Test sent' if result else 'Failed to send'})
+    except Exception as e:
+        logger.error(f"Telegram test error: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@api.route('/telegram/status', methods=['GET'])
+def get_telegram_status():
+    """Get Telegram bot status"""
+    try:
+        if not telegram_bot:
+            return jsonify({'connected': False, 'error': 'Bot not initialized'})
+        
+        return jsonify({
+            'connected': telegram_bot.connected,
+            'chat_id_set': bool(telegram_bot.chat_id),
+            'last_message_time': telegram_bot.last_message_time.isoformat() if telegram_bot.last_message_time else None
+        })
+    except Exception as e:
+        return jsonify({'connected': False, 'error': str(e)}), 500
+
+@api.route('/engine/status')
+def engine_status():
+    """Get strategy engine status"""
+    try:
+        stats = strategy_engine.get_stats()
+        return jsonify(stats)
+    except Exception as e:
+        logger.error(f"Engine status error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@api.route('/engine/start', methods=['POST'])
+def start_engine():
+    """Start strategy engine"""
+    try:
+        strategy_engine.start()
+        return jsonify({'success': True, 'message': 'Engine started'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@api.route('/engine/stop', methods=['POST'])
+def stop_engine():
+    """Stop strategy engine"""
+    try:
+        strategy_engine.stop()
+        return jsonify({'success': True, 'message': 'Engine stopped'})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@api.route('/trades/open')
+def get_open_trades():
+    """Get open trades"""
+    try:
+        trades = Trade.query.filter_by(is_closed=False).order_by(Trade.entry_time.desc()).all()
+        return jsonify({
+            'count': len(trades),
+            'trades': [t.to_dict() for t in trades]
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@api.route('/trades/history')
+def get_trade_history():
+    """Get trade history"""
+    try:
+        limit = int(request.args.get('limit', 50))
+        trades = Trade.query.filter_by(is_closed=True).order_by(Trade.exit_time.desc()).limit(limit).all()
+        return jsonify({
+            'count': len(trades),
+            'trades': [t.to_dict() for t in trades]
+        })
+railway-deployment-and-system-health-monitoring-2998e
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
     return _ok(stats.to_dict())
 
 
@@ -341,26 +411,37 @@ def clear_logs():
 
 
 # ── Engine Control ────────────────────────────────────────────────────────────
+main
 
-@api_bp.route("/engine/tick", methods=["POST"])
-def manual_tick():
-    """Manually trigger one engine cycle (for testing/debugging)."""
-    from flask import current_app
-    from app.strategy.engine import run_engine_tick
+@api.route('/settings', methods=['GET'])
+def get_settings():
+    """Get all settings"""
     try:
-        run_engine_tick(current_app._get_current_object())
-        return _ok(None, "Engine tick complete")
+        settings = Settings.query.all()
+        result = {s.key: s.value for s in settings}
+        return jsonify(result)
     except Exception as e:
-        return _err(str(e))
+        return jsonify({'error': str(e)}), 500
 
-
-# ── Spot Price ────────────────────────────────────────────────────────────────
-
-@api_bp.route("/spot/<underlying>", methods=["GET"])
-def get_spot(underlying):
-    from app.broker.symbols import get_spot_token
-    info = get_spot_token(underlying.upper())
-    if not info:
-        return _err("Unknown underlying")
-    ltp = broker.get_ltp(info["token"], info["exchange"])
-    return _ok({"underlying": underlying, "ltp": ltp})
+@api.route('/settings', methods=['POST'])
+def save_settings():
+    """Save settings"""
+    try:
+        data = request.json
+        for key, value in data.items():
+            setting = Settings.query.filter_by(key=key).first()
+            if not setting:
+                setting = Settings(key=key, value=str(value))
+                db.session.add(setting)
+            else:
+                setting.value = str(value)
+        
+        db.session.commit()
+        
+        # Apply specific settings
+        if 'timeframe' in data:
+            delta_broker.set_timeframe(data['timeframe'])
+        
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500

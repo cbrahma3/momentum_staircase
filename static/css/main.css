@@ -479,3 +479,54 @@ body {
   .stats-grid-sm { grid-template-columns: repeat(2, 1fr); }
   .section-row { grid-template-columns: 1fr; }
 }
+
+/* ── Mobile First - Portrait View ─────────────────────────────────────────── */
+@media (max-width: 480px) {
+  /* Sidebar hidden on mobile - use hamburger menu if needed */
+  .sidebar { display: none; }
+  
+  /* Topbar optimized for mobile */
+  .topbar { padding: 10px 12px; min-height: 48px; }
+  .page-title { font-size: 14px; }
+  .clock { font-size: 13px; }
+  
+  /* Stats cards full width */
+  .stats-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-card { padding: 12px; }
+  .stat-value { font-size: 18px; }
+  .stat-label { font-size: 10px; }
+  
+  /* Cards take full width */
+  .card { border-radius: 4px; }
+  .card-header { font-size: 11px; padding: 10px 12px; }
+  .card-body { padding: 12px; }
+  
+  /* Page body spacing */
+  .page-body { padding: 12px; gap: 12px; }
+  
+  /* Buttons larger for touch */
+  .btn { padding: 10px 16px; font-size: 13px; min-height: 44px; }
+  .btn-sm { padding: 6px 12px; font-size: 12px; min-height: 36px; }
+  
+  /* Form controls larger */
+  .ctrl-select, .ctrl-input { padding: 10px 12px; font-size: 14px; min-height: 44px; }
+  
+  /* Tables scrollable */
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .data-table { font-size: 11px; }
+  .data-table th, .data-table td { padding: 6px 8px; }
+  
+  /* Delta stats grid on mobile */
+  .delta-stats { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .delta-stat { padding: 8px; }
+  .delta-label { font-size: 10px; }
+  .delta-value { font-size: 14px; }
+  
+  /* Telegram buttons stack */
+  #telegram-test-result + div, 
+  .card-body > div[style*="flex"] { flex-direction: column; }
+  .card-body > div[style*="flex"] .btn { width: 100%; }
+  
+  /* Status indicators row */
+  .status-row { flex-wrap: wrap; gap: 8px; }
+}
