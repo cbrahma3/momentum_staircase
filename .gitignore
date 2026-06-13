@@ -1,3 +1,4 @@
+railway-deployment-and-system-health-monitoring-2998e
 # Python
 __pycache__/
 *.py[cod]
@@ -26,10 +27,33 @@ ENV/
 env/
 
 # IDEs
+```
+# Compiled Python files
+*.pyc
+__pycache__/
+
+# Dependencies
+venv/
+.venv/
+.env
+.env.local
+*.env.*
+
+# Logs
+*.log
+
+# Coverage reports
+.coverage
+coverage/
+htmlcov/
+
+# IDE files
+main
 .vscode/
 .idea/
 *.swp
 *.swo
+railway-deployment-and-system-health-monitoring-2998e
 *~
 
 # OS
@@ -58,3 +82,17 @@ config.json
 tmp/
 temp/
 *.tmp
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+build/
+dist/
+target/
+.mypy_cache/
+.pytest_cache/
+```
+main
