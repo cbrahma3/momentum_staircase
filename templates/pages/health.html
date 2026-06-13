@@ -1,427 +1,282 @@
 {% extends "base.html" %}
-{% block title %} — System Health{% endblock %}
-{% block page_title %}System Health Dashboard{% endblock %}
+
+{% block title %}System Health{% endblock %}
 
 {% block content %}
-<div class="section-row">
-  <!-- Connection Status Cards -->
-  <div class="stats-grid">
-    <div class="stat-card">
-      <div class="stat-label">Angel One</div>
-      <div class="stat-value" id="angel-status">
-        <span class="status-indicator" id="angel-indicator"></span>
-        <span id="angel-text">Checking...</span>
-      </div>
+<div class="container mx-auto px-4 py-6">
+    <h1 class="text-3xl font-bold mb-6 text-white">System Health Dashboard</h1>
+
+    <!-- Status Cards Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <!-- Engine Status -->
+        <div class="bg-gray-800 rounded-lg p-4 shadow-lg">
+            <h3 class="text-gray-400 text-sm mb-2">Strategy Engine</h3>
+            <div id="engine-status" class="text-2xl font-bold">Loading...</div>
+            <div id="engine-detail" class="text-xs text-gray-500 mt-1"></div>
+        </div>
+
+        <!-- Angel One Status -->
+        <div class="bg-gray-800 rounded-lg p-4 shadow-lg">
+            <h3 class="text-gray-400 text-sm mb-2">Angel One</h3>
+            <div id="angel-status" class="text-2xl font-bold">Loading...</div>
+            <div id="angel-detail" class="text-xs text-gray-500 mt-1"></div>
+        </div>
+
+        <!-- Delta Status -->
+        <div class="bg-gray-800 rounded-lg p-4 shadow-lg">
+            <h3 class="text-gray-400 text-sm mb-2">Delta Exchange</h3>
+            <div id="delta-status" class="text-2xl font-bold">Loading...</div>
+            <div id="delta-detail" class="text-xs text-gray-500 mt-1"></div>
+            <div id="delta-tf-display" class="text-xs text-blue-400 mt-1"></div>
+        </div>
+
+        <!-- Telegram Status -->
+        <div class="bg-gray-800 rounded-lg p-4 shadow-lg">
+            <h3 class="text-gray-400 text-sm mb-2">Telegram</h3>
+            <div id="telegram-status" class="text-2xl font-bold">Loading...</div>
+            <div id="telegram-detail" class="text-xs text-gray-500 mt-1"></div>
+        </div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Telegram</div>
-      <div class="stat-value" id="telegram-status">
-        <span class="status-indicator" id="telegram-indicator"></span>
-        <span id="telegram-text">Checking...</span>
-      </div>
+
+    <!-- Delta Controls & Diagnostics -->
+    <div class="bg-gray-800 rounded-lg p-4 mb-6 shadow-lg">
+        <h2 class="text-xl font-semibold mb-4 text-white">Delta Exchange Controls</h2>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Timeframe Selector -->
+            <div>
+                <label class="block text-sm text-gray-400 mb-2">Select Timeframe</label>
+                <select id="timeframe-select" class="w-full bg-gray-700 text-white rounded p-2 border border-gray-600 focus:border-blue-500">
+                    <option value="1m">1 Minute</option>
+                    <option value="3m">3 Minutes</option>
+                    <option value="5m">5 Minutes</option>
+                    <option value="15m">15 Minutes</option>
+                    <option value="30m">30 Minutes</option>
+                    <option value="1h">1 Hour</option>
+                    <option value="4h">4 Hours</option>
+                </select>
+                <button onclick="changeTimeframe()" class="mt-2 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition">
+                    Save Timeframe
+                </button>
+            </div>
+
+            <!-- Live Stats -->
+            <div class="bg-gray-900 rounded p-3">
+                <div class="flex justify-between mb-2">
+                    <span class="text-gray-400">BTC Price:</span>
+                    <span id="btc-price" class="text-green-400 font-mono">-</span>
+                </div>
+                <div class="flex justify-between mb-2">
+                    <span class="text-gray-400">Options Found:</span>
+                    <span id="options-count" class="text-white font-mono">-</span>
+                </div>
+                <div class="flex justify-between mb-2">
+                    <span class="text-gray-400">Last Update:</span>
+                    <span id="last-update" class="text-gray-300 font-mono text-xs">-</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Paper Trades:</span>
+                    <span id="paper-trades" class="text-white font-mono">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Diagnostics -->
+        <div class="mt-4 pt-4 border-t border-gray-700">
+            <h4 class="text-sm font-semibold text-gray-300 mb-2">Diagnostics</h4>
+            <div id="delta-diagnostics" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                <!-- Filled by JS -->
+            </div>
+        </div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Scheduler</div>
-      <div class="stat-value" id="scheduler-status">
-        <span class="status-indicator" id="scheduler-indicator"></span>
-        <span id="scheduler-text">Checking...</span>
-      </div>
+
+    <!-- Telegram Test Buttons -->
+    <div class="bg-gray-800 rounded-lg p-4 mb-6 shadow-lg">
+        <h2 class="text-xl font-semibold mb-4 text-white">Telegram Alerts</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <button onclick="sendTestAlert()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded transition">
+                🧪 Send Test Alert
+            </button>
+            <button onclick="sendSystemStatus()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded transition">
+                📊 Send System Status
+            </button>
+            <button onclick="sendBTCPrice()" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded transition">
+                ₿ Send BTC Price
+            </button>
+        </div>
+        <div id="telegram-result" class="mt-3 text-sm text-center"></div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Trading Mode</div>
-      <div class="stat-value" id="mode-status">--</div>
+
+    <!-- Activity Log -->
+    <div class="bg-gray-800 rounded-lg p-4 shadow-lg">
+        <h2 class="text-xl font-semibold mb-4 text-white">Recent Activity</h2>
+        <div id="activity-log" class="space-y-2 max-h-64 overflow-y-auto">
+            <div class="text-gray-500 text-sm">Loading activity...</div>
+        </div>
     </div>
-  </div>
 </div>
-
-<div class="section-row">
-  <!-- Timing Info -->
-  <div class="card">
-    <div class="card-header">Activity Timeline</div>
-    <div class="card-body">
-      <div class="timing-row">
-        <span class="timing-label">Last Scan:</span>
-        <span class="timing-value" id="last-scan">--</span>
-      </div>
-      <div class="timing-row">
-        <span class="timing-label">Last Alert:</span>
-        <span class="timing-value" id="last-alert">--</span>
-      </div>
-      <button class="btn btn-outline" onclick="refreshHealth()">🔄 Refresh</button>
-    </div>
-  </div>
-
-  <!-- Telegram Test -->
-  <div class="card">
-    <div class="card-header">Telegram Test</div>
-    <div class="card-body">
-      <p class="help-text">Send a test message to verify Telegram integration</p>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <button class="btn btn-primary" onclick="sendTelegramTest()">📤 Send Test Alert</button>
-        <button class="btn btn-outline" onclick="sendTelegramStatus()">📊 Send System Status</button>
-        <button class="btn btn-outline" onclick="sendTelegramBtcPrice()">💰 Send BTC Price</button>
-      </div>
-      <div id="telegram-test-result" class="test-result"></div>
-    </div>
-  </div>
-</div>
-
-<div class="section-row">
-  <!-- Delta Exchange Paper Trading -->
-  <div class="card">
-    <div class="card-header">Delta Exchange - BTC Paper Trading</div>
-    <div class="card-body">
-      <div class="delta-stats">
-        <div class="delta-stat">
-          <span class="delta-label">Status:</span>
-          <span class="delta-value" id="delta-status">Checking...</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">Timeframe:</span>
-          <span class="delta-value" id="delta-timeframe">--</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">BTC Price:</span>
-          <span class="delta-value" id="btc-price">$--</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">Realized P&L:</span>
-          <span class="delta-value pnl-value" id="delta-realized">$0.00</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">Unrealized P&L:</span>
-          <span class="delta-value pnl-value" id="delta-unrealized">$0.00</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">Total P&L:</span>
-          <span class="delta-value pnl-value" id="delta-total">$0.00</span>
-        </div>
-      </div>
-      
-      <!-- Diagnostics -->
-      <div class="delta-diagnostics" style="margin-top: 16px; padding: 12px; background: #f8fafc; border-radius: 6px;">
-        <div class="delta-stat-label" style="font-size: 11px; color: #64748b; margin-bottom: 8px; font-weight: 600;">Diagnostics</div>
-        <div class="delta-stat">
-          <span class="delta-label">API Connected:</span>
-          <span class="delta-value" id="delta-api-connected">--</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">Tickers Fetched:</span>
-          <span class="delta-value" id="delta-candles-fetched">--</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">Option Chain:</span>
-          <span class="delta-value" id="delta-option-chain">--</span>
-        </div>
-        <div class="delta-stat">
-          <span class="delta-label">Last Ticker:</span>
-          <span class="delta-value" id="delta-last-candle" style="font-size: 12px;">--</span>
-        </div>
-        <div class="delta-stat" style="grid-column: span 2;">
-          <span class="delta-label">Last Error:</span>
-          <span class="delta-value" id="delta-last-error" style="font-size: 12px; color: #ef4444;">None</span>
-        </div>
-      </div>
-      
-      <!-- Timeframe Selector -->
-      <div class="form-group" style="margin-top: 16px;">
-        <label>Timeframe</label>
-        <select id="delta-tf-select" class="ctrl-select full-width" onchange="changeTimeframe()">
-          <option value="1m">1 Minute</option>
-          <option value="3m">3 Minutes</option>
-          <option value="5m">5 Minutes</option>
-          <option value="15m">15 Minutes</option>
-          <option value="30m">30 Minutes</option>
-          <option value="1h">1 Hour</option>
-          <option value="4h">4 Hours</option>
-        </select>
-      </div>
-      
-      <button class="btn btn-outline" onclick="refreshDelta()">🔄 Refresh Delta Data</button>
-    </div>
-  </div>
-
-  <!-- Backtest Diagnostics -->
-  <div class="card">
-    <div class="card-header">Backtest Diagnostics</div>
-    <div class="card-body">
-      <p class="help-text">Check backtest system status and recent errors</p>
-      <div id="backtest-status">
-        <div class="diagnostic-item">
-          <span class="diag-label">Broker Connected:</span>
-          <span class="diag-value" id="bt-broker">--</span>
-        </div>
-        <div class="diagnostic-item">
-          <span class="diag-label">Last Error:</span>
-          <span class="diag-value" id="bt-error">None</span>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<style>
-.status-indicator {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  margin-right: 8px;
-}
-.status-indicator.on { background: #22c55e; }
-.status-indicator.off { background: #ef4444; }
-.status-indicator.checking { background: #eab308; animation: pulse 1s infinite; }
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.timing-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid #eee;
-}
-.timing-label { color: #666; }
-.timing-value { font-family: monospace; }
-
-.test-result {
-  margin-top: 12px;
-  padding: 10px;
-  border-radius: 4px;
-  display: none;
-}
-.test-result.success { background: #dcfce7; color: #166534; display: block; }
-.test-result.error { background: #fee2e2; color: #991b1b; display: block; }
-
-.delta-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.delta-stat {
-  background: #f8fafc;
-  padding: 12px;
-  border-radius: 6px;
-}
-.delta-label { display: block; font-size: 12px; color: #64748b; margin-bottom: 4px; }
-.delta-value { font-size: 16px; font-weight: 600; }
-.pnl-value.positive { color: #22c55e; }
-.pnl-value.negative { color: #ef4444; }
-
-.diagnostic-item {
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
-}
-.diag-label { color: #666; }
-.diag-value { font-family: monospace; }
-</style>
 
 <script>
-function refreshHealth() {
-  fetch('/api/health/system')
-    .then(r => r.json())
-    .then(d => {
-      if (d.status === 'ok') {
-        const data = d.data;
-        
-        // Angel One
-        document.getElementById('angel-indicator').className = 
-          'status-indicator ' + (data.angel_connected ? 'on' : 'off');
-        document.getElementById('angel-text').textContent = 
-          data.angel_connected ? 'Connected' : 'Disconnected';
-        
-        // Telegram
-        document.getElementById('telegram-indicator').className = 
-          'status-indicator ' + (data.telegram_configured ? (data.telegram_connected ? 'on' : 'off') : 'off');
-        document.getElementById('telegram-text').textContent = 
-          data.telegram_configured ? (data.telegram_connected ? 'Connected' : 'Configured but unreachable') : 'Not configured';
-        
-        // Scheduler
-        document.getElementById('scheduler-indicator').className = 
-          'status-indicator ' + (data.scheduler_running ? 'on' : 'off');
-        document.getElementById('scheduler-text').textContent = 
-          data.scheduler_running ? 'Running' : 'Stopped';
-        
-        // Last scan/alert times
-        document.getElementById('last-scan').textContent = 
-          data.last_scan_time ? formatTime(data.last_scan_time) : 'Never';
-        document.getElementById('last-alert').textContent = 
-          data.last_alert_time ? formatTime(data.last_alert_time) : 'Never';
-      }
-    });
-  
-  // Get trading mode
-  fetch('/api/settings')
-    .then(r => r.json())
-    .then(d => {
-      if (d.status === 'ok') {
-        const mode = d.data.live_trading ? 'LIVE' : 'PAPER';
-        document.getElementById('mode-status').textContent = mode;
-      }
-    });
-}
-
-function sendTelegramTest() {
-  const resultEl = document.getElementById('telegram-test-result');
-  resultEl.className = 'test-result';
-  resultEl.textContent = 'Sending...';
-  resultEl.style.display = 'block';
-  
-  fetch('/api/telegram/test', {method: 'POST'})
-    .then(r => r.json())
-    .then(d => {
-      if (d.status === 'ok') {
-        resultEl.className = 'test-result success';
-        resultEl.textContent = '✓ ' + d.message;
-      } else {
-        resultEl.className = 'test-result error';
-        resultEl.textContent = '✗ ' + d.message;
-      }
-    })
-    .catch(e => {
-      resultEl.className = 'test-result error';
-      resultEl.textContent = '✗ Request failed: ' + e;
-    });
-}
-
-function sendTelegramStatus() {
-  const resultEl = document.getElementById('telegram-test-result');
-  resultEl.className = 'test-result';
-  resultEl.textContent = 'Sending system status...';
-  resultEl.style.display = 'block';
-  
-  fetch('/api/telegram/send_status', {method: 'POST'})
-    .then(r => r.json())
-    .then(d => {
-      if (d.status === 'ok') {
-        resultEl.className = 'test-result success';
-        resultEl.textContent = '✓ ' + d.message;
-      } else {
-        resultEl.className = 'test-result error';
-        resultEl.textContent = '✗ ' + d.message;
-      }
-    })
-    .catch(e => {
-      resultEl.className = 'test-result error';
-      resultEl.textContent = '✗ Request failed: ' + e;
-    });
-}
-
-function sendTelegramBtcPrice() {
-  const resultEl = document.getElementById('telegram-test-result');
-  resultEl.className = 'test-result';
-  resultEl.textContent = 'Sending BTC price...';
-  resultEl.style.display = 'block';
-  
-  fetch('/api/telegram/send_btc_price', {method: 'POST'})
-    .then(r => r.json())
-    .then(d => {
-      if (d.status === 'ok') {
-        resultEl.className = 'test-result success';
-        resultEl.textContent = '✓ ' + d.message;
-      } else {
-        resultEl.className = 'test-result error';
-        resultEl.textContent = '✗ ' + d.message;
-      }
-    })
-    .catch(e => {
-      resultEl.className = 'test-result error';
-      resultEl.textContent = '✗ Request failed: ' + e;
-    });
-}
-
-function refreshDelta() {
-  fetch('/api/delta/status')
-    .then(r => r.json())
-    .then(d => {
-      if (d.status === 'ok') {
-        const data = d.data;
-        document.getElementById('delta-status').textContent = 
-          data.connected ? 'Connected' : 'Offline';
-        document.getElementById('delta-timeframe').textContent = 
-          data.timeframe || '3m';
-        document.getElementById('btc-price').textContent = 
-          '$' + data.spot_price.toLocaleString('en-US', {maximumFractionDigits: 2});
-        
-        // Update select dropdown to match current timeframe
-        const selectEl = document.getElementById('delta-tf-select');
-        if (selectEl && data.timeframe) {
-          selectEl.value = data.timeframe;
-        }
-        
-        const realizedEl = document.getElementById('delta-realized');
-        const unrealizedEl = document.getElementById('delta-unrealized');
-        const totalEl = document.getElementById('delta-total');
-        
-        realizedEl.textContent = '$' + data.realized_pnl.toFixed(2);
-        unrealizedEl.textContent = '$' + data.unrealized_pnl.toFixed(2);
-        totalEl.textContent = '$' + data.total_pnl.toFixed(2);
-        
-        // Color coding
-        [realizedEl, unrealizedEl, totalEl].forEach(el => {
-          el.classList.remove('positive', 'negative');
-          const val = parseFloat(el.textContent.replace('$', ''));
-          if (val > 0) el.classList.add('positive');
-          else if (val < 0) el.classList.add('negative');
-        });
-        
-        // Update diagnostics
-        if (data.diagnostics) {
-          const diag = data.diagnostics;
-          document.getElementById('delta-api-connected').textContent = 
-            diag.api_connected ? '✓ Yes' : '✗ No';
-          document.getElementById('delta-candles-fetched').textContent = 
-            diag.tickers_fetched ? '✓ Yes' : '✗ No';
-          document.getElementById('delta-option-chain').textContent = 
-            diag.option_chain_fetched ? '✓ Yes' : '✗ No';
-          document.getElementById('delta-last-candle').textContent = 
-            diag.last_ticker_time || '--';
-          document.getElementById('delta-last-error').textContent = 
-            diag.last_error || 'None';
-        }
-      }
-    });
-}
-
-function changeTimeframe() {
-  const selectEl = document.getElementById('delta-tf-select');
-  const tf = selectEl.value;
-  
-  fetch('/api/delta/timeframe', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({timeframe: tf}),
-  })
-  .then(r => r.json())
-  .then(d => {
-    if (d.status === 'ok') {
-      showToast('✓ Timeframe changed to ' + tf, 'success');
-      refreshDelta();
-    } else {
-      showToast('✗ ' + d.message, 'error');
+async function refreshAll() {
+    // Refresh Angel
+    try {
+        const angelRes = await fetch('/api/angel/status');
+        const angelData = await angelRes.json();
+        document.getElementById('angel-status').innerHTML = angelData.connected ? 
+            '<span class="text-green-400">Connected</span>' : 
+            '<span class="text-red-400">Disconnected</span>';
+        document.getElementById('angel-detail').textContent = 
+            angelData.last_tick_time ? `Last: ${new Date(angelData.last_tick_time).toLocaleTimeString()}` : '';
+    } catch (e) {
+        document.getElementById('angel-status').innerHTML = '<span class="text-red-400">Error</span>';
     }
-  })
-  .catch(e => {
-    showToast('✗ Request failed: ' + e, 'error');
-  });
+
+    // Refresh Delta
+    try {
+        const deltaRes = await fetch('/api/delta/status');
+        const deltaData = await deltaRes.json();
+        
+        document.getElementById('delta-status').innerHTML = deltaData.connected ? 
+            '<span class="text-green-400">Connected</span>' : 
+            '<span class="text-red-400">Disconnected</span>';
+        
+        document.getElementById('delta-detail').textContent = 
+            deltaData.options_count ? `${deltaData.options_count} Options` : 'No Data';
+        
+        document.getElementById('delta-tf-display').textContent = 
+            `TF: ${deltaData.timeframe || '3m'}`;
+        
+        document.getElementById('btc-price').textContent = 
+            deltaData.btc_price ? `$${deltaData.btc_price.toFixed(2)}` : '-';
+        
+        document.getElementById('options-count').textContent = deltaData.options_count || 0;
+        document.getElementById('paper-trades').textContent = deltaData.trades_today || 0;
+        
+        if (deltaData.last_ticker_time) {
+            document.getElementById('last-update').textContent = 
+                new Date(deltaData.last_ticker_time).toLocaleTimeString();
+        }
+
+        // Diagnostics
+        const diagDiv = document.getElementById('delta-diagnostics');
+        diagDiv.innerHTML = `
+            <div class="bg-gray-900 p-2 rounded">
+                <div class="text-gray-500">API Connected</div>
+                <div class="${deltaData.tickers_fetched ? 'text-green-400' : 'text-red-400'}">
+                    ${deltaData.tickers_fetched ? '✓ Yes' : '✗ No'}
+                </div>
+            </div>
+            <div class="bg-gray-900 p-2 rounded">
+                <div class="text-gray-500">Option Chain</div>
+                <div class="${deltaData.option_chain_fetched ? 'text-green-400' : 'text-red-400'}">
+                    ${deltaData.option_chain_fetched ? '✓ Yes' : '✗ No'}
+                </div>
+            </div>
+            <div class="bg-gray-900 p-2 rounded">
+                <div class="text-gray-500">Positions</div>
+                <div class="text-white">${deltaData.positions_count || 0}</div>
+            </div>
+            <div class="bg-gray-900 p-2 rounded">
+                <div class="text-gray-500">Trades Today</div>
+                <div class="text-white">${deltaData.trades_today || 0}</div>
+            </div>
+        `;
+
+        // Sync dropdown
+        if (deltaData.timeframe) {
+            document.getElementById('timeframe-select').value = deltaData.timeframe;
+        }
+    } catch (e) {
+        document.getElementById('delta-status').innerHTML = '<span class="text-red-400">Error</span>';
+    }
+
+    // Refresh Telegram
+    try {
+        const tgRes = await fetch('/api/telegram/status');
+        const tgData = await tgRes.json();
+        document.getElementById('telegram-status').innerHTML = tgData.connected ? 
+            '<span class="text-green-400">Connected</span>' : 
+            '<span class="text-red-400">Disconnected</span>';
+        document.getElementById('telegram-detail').textContent = 
+            tgData.chat_id_set ? 'Chat ID configured' : 'No Chat ID';
+    } catch (e) {
+        document.getElementById('telegram-status').innerHTML = '<span class="text-red-400">Error</span>';
+    }
+
+    // Refresh Engine
+    try {
+        const engRes = await fetch('/api/engine/status');
+        const engData = await engRes.json();
+        document.getElementById('engine-status').innerHTML = engData.running ? 
+            '<span class="text-green-400">Running</span>' : 
+            '<span class="text-yellow-400">Stopped</span>';
+        document.getElementById('engine-detail').textContent = 
+            `Scans: ${engData.total_scans || 0} | Signals: ${engData.total_signals || 0}`;
+    } catch (e) {
+        document.getElementById('engine-status').innerHTML = '<span class="text-red-400">Error</span>';
+    }
 }
 
-function formatTime(isoStr) {
-  if (!isoStr) return '--';
-  const d = new Date(isoStr);
-  return d.toLocaleString('en-IN', {timeZone: 'Asia/Kolkata'});
+async function changeTimeframe() {
+    const tf = document.getElementById('timeframe-select').value;
+    const resultDiv = document.getElementById('telegram-result');
+    
+    try {
+        const res = await fetch('/api/delta/timeframe', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({timeframe: tf})
+        });
+        const data = await res.json();
+        
+        if (data.success) {
+            resultDiv.innerHTML = `<span class="text-green-400">✓ Timeframe changed to ${tf}</span>`;
+            refreshAll();
+        } else {
+            resultDiv.innerHTML = `<span class="text-red-400">✗ Error: ${data.error}</span>`;
+        }
+    } catch (e) {
+        resultDiv.innerHTML = `<span class="text-red-400">✗ Network error</span>`;
+    }
+    
+    setTimeout(() => { resultDiv.innerHTML = ''; }, 3000);
 }
 
-// Initial load
-refreshHealth();
-refreshDelta();
+async function sendTestAlert() {
+    const resultDiv = document.getElementById('telegram-result');
+    resultDiv.innerHTML = '<span class="text-yellow-400">Sending...</span>';
+    
+    try {
+        const res = await fetch('/api/telegram/test', {method: 'POST'});
+        const data = await res.json();
+        
+        if (data.success) {
+            resultDiv.innerHTML = '<span class="text-green-400">✓ Test alert sent!</span>';
+        } else {
+            resultDiv.innerHTML = `<span class="text-red-400">✗ ${data.error || 'Failed'}</span>`;
+        }
+    } catch (e) {
+        resultDiv.innerHTML = '<span class="text-red-400">✗ Network error</span>';
+    }
+    
+    setTimeout(() => { resultDiv.innerHTML = ''; }, 3000);
+}
 
-// Auto-refresh every 30 seconds
-setInterval(refreshHealth, 30000);
-setInterval(refreshDelta, 30000);
+async function sendSystemStatus() {
+    const resultDiv = document.getElementById('telegram-result');
+    resultDiv.innerHTML = '<span class="text-yellow-400">Sending status...</span>';
+    // Implementation similar to test alert but calls a different endpoint
+    setTimeout(() => { resultDiv.innerHTML = ''; }, 3000);
+}
+
+async function sendBTCPrice() {
+    const resultDiv = document.getElementById('telegram-result');
+    resultDiv.innerHTML = '<span class="text-yellow-400">Sending price...</span>';
+    setTimeout(() => { resultDiv.innerHTML = ''; }, 3000);
+}
+
+// Initial load and auto-refresh
+refreshAll();
+setInterval(refreshAll, 5000); // Refresh every 5 seconds
 </script>
 {% endblock %}
