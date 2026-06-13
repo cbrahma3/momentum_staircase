@@ -3,6 +3,12 @@ Delta Exchange BTC Options Paper Trading Module
 ================================================
 Provides live BTC option data and simulated paper trading.
 No real orders are placed - all trades are simulated.
+
+Diagnostics:
+- Auto-verifies Delta API connectivity
+- Auto-verifies candle download
+- Auto-verifies option chain retrieval
+- Logs all errors for dashboard display
 """
 import os
 import json
@@ -29,6 +35,19 @@ _paper_positions = {}
 _paper_trades = []
 _lock = threading.Lock()
 _current_timeframe = "3m"  # Default timeframe
+_last_error = None
+_diagnostics = {
+    "api_connected": False,
+    "candles_fetched": False,
+    "option_chain_fetched": False,
+    "last_candle_time": None,
+    "last_error": None,
+}
+
+
+def get_diagnostics():
+    """Return current diagnostic status."""
+    return _diagnostics.copy()
 
 
 def set_timeframe(tf: str):
@@ -49,10 +68,12 @@ def get_timeframe() -> str:
 
 def connect():
     """Initialize connection to Delta Exchange API."""
-    global _connected
+    global _connected, _diagnostics
     
     if not REQUESTS_AVAILABLE:
         logger.warning("Delta Exchange: requests not available")
+        _diagnostics["api_connected"] = False
+        _diagnostics["last_error"] = "requests library not available"
         return False
     
     api_key = os.environ.get("DELTA_API_KEY", "")
@@ -61,6 +82,8 @@ def connect():
     if not api_key or not api_secret:
         logger.info("Delta Exchange: credentials not configured, running in offline mode")
         _connected = True  # Allow offline/paper mode
+        _diagnostics["api_connected"] = True
+        _diagnostics["last_error"] = None
         return True
     
     try:
@@ -68,14 +91,22 @@ def connect():
         resp = requests.get("https://api.delta.exchange/v2/tickers/BTCUSD", timeout=10)
         if resp.status_code == 200:
             _connected = True
+            _diagnostics["api_connected"] = True
+            _diagnostics["last_error"] = None
             logger.info("Delta Exchange connected (paper trading mode)")
             return True
         else:
-            logger.warning(f"Delta Exchange connection test failed: {resp.status_code}")
+            error_msg = f"Delta Exchange connection test failed: {resp.status_code}"
+            logger.warning(error_msg)
+            _diagnostics["api_connected"] = False
+            _diagnostics["last_error"] = error_msg
             _connected = True  # Still allow paper mode
             return True
     except Exception as e:
-        logger.warning(f"Delta Exchange connection error: {e}")
+        error_msg = f"Delta Exchange connection error: {e}"
+        logger.warning(error_msg)
+        _diagnostics["api_connected"] = False
+        _diagnostics["last_error"] = str(e)
         _connected = True  # Allow offline paper mode
         return True
 
@@ -111,10 +142,14 @@ def get_option_chain(expiry_date=None):
     """
     Get BTC option chain for given expiry.
     Returns dict of strikes -> {call_token, put_token, call_ltp, put_ltp}
+    
+    Updates diagnostics on success/failure.
     """
     global _option_chains
     
     if not REQUESTS_AVAILABLE:
+        _diagnostics["option_chain_fetched"] = False
+        _diagnostics["last_error"] = "requests library not available"
         return _option_chains.get(expiry_date, {})
     
     try:
@@ -122,6 +157,10 @@ def get_option_chain(expiry_date=None):
         url = "https://api.delta.exchange/v2/instruments?instrument_type=futures_option"
         resp = requests.get(url, timeout=10)
         if resp.status_code != 200:
+            error_msg = f"Option chain fetch failed: {resp.status_code}"
+            logger.warning(error_msg)
+            _diagnostics["option_chain_fetched"] = False
+            _diagnostics["last_error"] = error_msg
             return _option_chains.get(expiry_date, {})
         
         data = resp.json()
@@ -165,10 +204,18 @@ def get_option_chain(expiry_date=None):
                     opts["put_ltp"] = ltp_data[opts["put_token"]]
         
         _option_chains[expiry_date] = chains
+        
+        # Update diagnostics on success
+        _diagnostics["option_chain_fetched"] = True
+        _diagnostics["last_error"] = None
+        
         return chains
         
     except Exception as e:
-        logger.error(f"Option chain fetch error: {e}")
+        error_msg = f"Option chain fetch error: {e}"
+        logger.error(error_msg)
+        _diagnostics["option_chain_fetched"] = False
+        _diagnostics["last_error"] = str(e)
         return _option_chains.get(expiry_date, {})
 
 
@@ -177,6 +224,8 @@ def get_candles(symbol: str, timeframe: str = None, limit: int = 100) -> list:
     Fetch historical candles for BTC options from Delta Exchange.
     Uses the currently selected timeframe or the provided one.
     Returns list of dicts: {time, open, high, low, close, volume}
+    
+    Updates diagnostics on success/failure.
     """
     from app.config import Config
     
@@ -184,6 +233,8 @@ def get_candles(symbol: str, timeframe: str = None, limit: int = 100) -> list:
     resolution = Config.DELTA_TIMEFRAME_MAP.get(tf, 300)  # Default to 5m
     
     if not REQUESTS_AVAILABLE:
+        _diagnostics["candles_fetched"] = False
+        _diagnostics["last_error"] = "requests library not available"
         return []
     
     try:
@@ -192,11 +243,20 @@ def get_candles(symbol: str, timeframe: str = None, limit: int = 100) -> list:
         resp = requests.get(url, timeout=10)
         
         if resp.status_code != 200:
-            logger.warning(f"Delta candles fetch failed: {resp.status_code}")
+            error_msg = f"Delta candles fetch failed: {resp.status_code}"
+            logger.warning(error_msg)
+            _diagnostics["candles_fetched"] = False
+            _diagnostics["last_error"] = error_msg
             return []
         
         data = resp.json()
         candles_data = data.get("result", [])
+        
+        if not candles_data:
+            logger.warning(f"No candles returned for {symbol}")
+            _diagnostics["candles_fetched"] = False
+            _diagnostics["last_error"] = "Empty candle data from API"
+            return []
         
         candles = []
         for c in candles_data:
@@ -210,10 +270,18 @@ def get_candles(symbol: str, timeframe: str = None, limit: int = 100) -> list:
                 "volume": float(c[5]) if len(c) > 5 else 0,
             })
         
+        # Update diagnostics on success
+        _diagnostics["candles_fetched"] = True
+        _diagnostics["last_candle_time"] = candles[0]["time"] if candles else None
+        _diagnostics["last_error"] = None
+        
         return candles
         
     except Exception as e:
-        logger.error(f"Delta candles fetch error: {e}")
+        error_msg = f"Delta candles fetch error: {e}"
+        logger.error(error_msg)
+        _diagnostics["candles_fetched"] = False
+        _diagnostics["last_error"] = str(e)
         return []
 
 

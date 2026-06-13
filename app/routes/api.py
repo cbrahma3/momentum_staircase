@@ -222,14 +222,58 @@ def telegram_test():
     return _err(message)
 
 
+@api_bp.route("/telegram/send_status", methods=["POST"])
+def telegram_send_status():
+    """Send current system status to Telegram."""
+    from app.broker import is_connected as broker_connected
+    from app.broker.delta import get_btc_spot_price, get_timeframe
+    from app.models import Settings
+    
+    settings = Settings.get_all()
+    mode = "LIVE" if settings.get("live_trading") else "PAPER"
+    delta_tf = get_timeframe()
+    btc_price = get_btc_spot_price()
+    
+    msg = (
+        f"📊 <b>System Status Report</b>\n\n"
+        f"🔹 Angel One: {'✓ Connected' if broker_connected() else '✗ Disconnected'}\n"
+        f"🔹 Mode: {mode}\n"
+        f"🔹 Delta BTC: ${btc_price:,.2f}\n"
+        f"🔹 Timeframe: {delta_tf}\n"
+        f"🔹 Trading: {'Enabled' if settings.get('trading_enabled') else 'Disabled'}"
+    )
+    
+    try:
+        telegram._send(msg)
+        return _ok({"success": True}, "Status sent to Telegram")
+    except Exception as e:
+        return _err(f"Failed to send: {str(e)}")
+
+
+@api_bp.route("/telegram/send_btc_price", methods=["POST"])
+def telegram_send_btc_price():
+    """Send current BTC price to Telegram."""
+    from app.broker.delta import get_btc_spot_price
+    
+    price = get_btc_spot_price()
+    msg = f"💰 <b>BTC/USD Price Update</b>\n\nCurrent Price: ${price:,.2f}"
+    
+    try:
+        telegram._send(msg)
+        return _ok({"success": True}, "BTC price sent to Telegram")
+    except Exception as e:
+        return _err(f"Failed to send: {str(e)}")
+
+
 # ── Delta Exchange (BTC Paper Trading) ────────────────────────────────────────
 
 @api_bp.route("/delta/status", methods=["GET"])
 def delta_status():
-    from app.broker.delta import is_connected, get_paper_pnl, get_btc_spot_price, get_timeframe
+    from app.broker.delta import is_connected, get_paper_pnl, get_btc_spot_price, get_timeframe, get_diagnostics
     connected = is_connected()
     pnl = get_paper_pnl()
     spot = get_btc_spot_price()
+    diag = get_diagnostics()
     return _ok({
         "connected": connected,
         "spot_price": spot,
@@ -237,6 +281,7 @@ def delta_status():
         "unrealized_pnl": pnl["unrealized_pnl"],
         "total_pnl": pnl["total_pnl"],
         "timeframe": get_timeframe(),
+        "diagnostics": diag,
     })
 
 
