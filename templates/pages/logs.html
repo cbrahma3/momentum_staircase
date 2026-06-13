@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %} — Logs{% endblock %}
+{% block page_title %}System Logs{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    Trade & System Logs
+    <span class="card-badge">{{ logs|length }}</span>
+    <div class="header-actions">
+      <select id="log-filter" class="ctrl-select" onchange="filterLogs()">
+        <option value="">All Events</option>
+        <option value="SIGNAL">SIGNAL</option>
+        <option value="ENTRY">ENTRY</option>
+        <option value="SL_TO_BE">SL_TO_BE</option>
+        <option value="PARTIAL_EXIT">PARTIAL_EXIT</option>
+        <option value="TRAIL_SL">TRAIL_SL</option>
+        <option value="EXIT">EXIT</option>
+        <option value="ERROR">ERROR</option>
+        <option value="SYSTEM">SYSTEM</option>
+      </select>
+      <button class="btn btn-sm btn-danger" onclick="clearLogs()">Clear Logs</button>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="log-stream" id="log-stream">
+      {% for log in logs %}
+      <div class="log-entry log-{{ log.event_type.lower() }}" data-type="{{ log.event_type }}">
+        <span class="log-time">{{ log.timestamp[:19] if log.timestamp else '' }}</span>
+        <span class="log-badge log-badge-{{ log.event_type.lower() }}">{{ log.event_type }}</span>
+        {% if log.trade_id %}<span class="log-trade-id">{{ log.trade_id }}</span>{% endif %}
+        <span class="log-msg">{{ log.message }}</span>
+      </div>
+      {% else %}
+      <div class="empty-state">No logs yet</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterLogs() {
+  const val = document.getElementById('log-filter').value.toLowerCase();
+  document.querySelectorAll('.log-entry').forEach(el => {
+    if (!val || el.dataset.type.toLowerCase() === val) {
+      el.style.display = '';
+    } else {
+      el.style.display = 'none';
+    }
+  });
+}
+
+function clearLogs() {
+  if (!confirm('Clear all logs?')) return;
+  fetch('/api/logs/clear', {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      if (d.status === 'ok') {
+        document.getElementById('log-stream').innerHTML = '<div class="empty-state">Logs cleared</div>';
+        showToast('Logs cleared', 'ok');
+      }
+    });
+}
+
+// Live log streaming via socket
+socket.on('trade_log', function(data) {
+  const stream = document.getElementById('log-stream');
+  const el = document.createElement('div');
+  el.className = 'log-entry log-' + data.event_type.toLowerCase();
+  el.dataset.type = data.event_type;
+  el.innerHTML =
+    '<span class="log-time">' + (data.timestamp || '').slice(0,19) + '</span>' +
+    '<span class="log-badge log-badge-' + data.event_type.toLowerCase() + '">' + data.event_type + '</span>' +
+    (data.trade_id ? '<span class="log-trade-id">' + data.trade_id + '</span>' : '') +
+    '<span class="log-msg">' + data.message + '</span>';
+
+  const emptyState = stream.querySelector('.empty-state');
+  if (emptyState) emptyState.remove();
+
+  stream.insertBefore(el, stream.firstChild);
+
+  // Cap at 500 entries in DOM
+  const entries = stream.querySelectorAll('.log-entry');
+  if (entries.length > 500) entries[entries.length - 1].remove();
+});
+</script>
+{% endblock %}

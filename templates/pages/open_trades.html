@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %} — Open Trades{% endblock %}
+{% block page_title %}Open Trades{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    Active Positions
+    <span class="card-badge">{{ trades|length }}</span>
+    <button class="btn btn-sm btn-outline ml-auto" onclick="refreshPage()">↻ Refresh</button>
+  </div>
+  <div class="card-body">
+    {% if trades %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Trade ID</th>
+            <th>Symbol</th>
+            <th>Type</th>
+            <th>Mode</th>
+            <th>Qty</th>
+            <th>Entry</th>
+            <th>Trigger</th>
+            <th>SL</th>
+            <th>1R</th>
+            <th>2R</th>
+            <th>Status</th>
+            <th>P&L</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in trades %}
+          <tr id="row-{{ t.trade_id }}">
+            <td class="mono">{{ t.trade_id }}</td>
+            <td>{{ t.symbol }}</td>
+            <td>
+              <span class="badge {{ 'badge-ce' if t.option_type == 'CE' else 'badge-pe' }}">
+                {{ t.option_type }}
+              </span>
+            </td>
+            <td><span class="badge badge-mode-{{ t.mode }}">{{ t.mode.upper() }}</span></td>
+            <td>{{ t.quantity }}</td>
+            <td>{{ "%.2f"|format(t.entry_price or 0) }}</td>
+            <td class="muted">{{ "%.2f"|format(t.entry_trigger or 0) }}</td>
+            <td class="negative">{{ "%.2f"|format(t.current_sl or 0) }}</td>
+            <td class="positive">{{ "%.2f"|format(t.target_1r or 0) }}</td>
+            <td class="positive">{{ "%.2f"|format(t.target_2r or 0) }}</td>
+            <td>
+              <span class="badge badge-status-{{ t.status.lower() }}">{{ t.status }}</span>
+            </td>
+            <td class="pnl-cell {% if t.realized_pnl >= 0 %}positive{% else %}negative{% endif %}">
+              ₹{{ "%.2f"|format(t.realized_pnl) }}
+            </td>
+            <td>
+              {% if t.status in ['OPEN','PARTIAL','PENDING'] %}
+              <button class="btn btn-sm btn-danger"
+                onclick="exitTrade('{{ t.trade_id }}')">EXIT</button>
+              {% else %}
+              <span class="muted">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">◎</div>
+      <div>No open positions</div>
+      <div class="muted small">Signals will appear here when conditions are met</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function exitTrade(tradeId) {
+  if (!confirm('Exit trade ' + tradeId + '?')) return;
+  fetch('/api/trades/' + tradeId + '/exit', {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      showToast(d.status === 'ok' ? 'Trade exited' : d.message, d.status);
+      if (d.status === 'ok') setTimeout(() => location.reload(), 1000);
+    });
+}
+
+function refreshPage() { location.reload(); }
+
+socket.on('trade_update', function(t) {
+  const row = document.getElementById('row-' + t.trade_id);
+  if (row && (t.status === 'CLOSED' || t.status === 'CANCELLED')) {
+    row.style.opacity = '0.4';
+    setTimeout(() => location.reload(), 2000);
+  }
+});
+</script>
+{% endblock %}

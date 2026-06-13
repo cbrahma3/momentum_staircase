@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %} — Overview{% endblock %}
+{% block page_title %}Overview{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Today P&L</div>
+    <div class="stat-value {% if daily.realized_pnl >= 0 %}positive{% else %}negative{% endif %}" id="daily-pnl">
+      ₹{{ "%.2f"|format(daily.realized_pnl) }}
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Trades Today</div>
+    <div class="stat-value" id="daily-trades">{{ daily.trades_taken }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Win / Loss</div>
+    <div class="stat-value">
+      <span class="positive">{{ daily.winning_trades }}W</span>
+      <span class="muted"> / </span>
+      <span class="negative">{{ daily.losing_trades }}L</span>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Open Positions</div>
+    <div class="stat-value" id="open-count">{{ open_trades|length }}</div>
+  </div>
+</div>
+
+<div class="section-row">
+  <!-- Quick Controls -->
+  <div class="card quick-controls">
+    <div class="card-header">Quick Controls</div>
+    <div class="card-body">
+      <div class="control-row">
+        <span class="control-label">Trading</span>
+        <label class="toggle">
+          <input type="checkbox" id="ctrl-trading-enabled"
+            {% if settings.trading_enabled %}checked{% endif %}>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Paper Mode</span>
+        <label class="toggle">
+          <input type="checkbox" id="ctrl-paper-trading"
+            {% if settings.paper_trading %}checked{% endif %}>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="control-row">
+        <span class="control-label">CE Trades</span>
+        <label class="toggle">
+          <input type="checkbox" id="ctrl-ce-enabled"
+            {% if settings.ce_enabled %}checked{% endif %}>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="control-row">
+        <span class="control-label">PE Trades</span>
+        <label class="toggle">
+          <input type="checkbox" id="ctrl-pe-enabled"
+            {% if settings.pe_enabled %}checked{% endif %}>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Underlying</span>
+        <select id="ctrl-underlying" class="ctrl-select">
+          {% for u in ['NIFTY','BANKNIFTY','MIDCPNIFTY','FINNIFTY'] %}
+          <option value="{{ u }}" {% if settings.underlying == u %}selected{% endif %}>{{ u }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Strike</span>
+        <select id="ctrl-strike" class="ctrl-select">
+          {% for s in ['ATM','1 ITM','2 ITM','3 ITM','1 OTM','2 OTM','3 OTM'] %}
+          <option value="{{ s }}" {% if settings.strike_selection == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Lots</span>
+        <input type="number" id="ctrl-lots" class="ctrl-input" min="1" max="50"
+          value="{{ settings.num_lots }}">
+      </div>
+      <button class="btn btn-primary" onclick="saveQuickSettings()">Save</button>
+    </div>
+  </div>
+
+  <!-- Open Trades -->
+  <div class="card open-trades-card">
+    <div class="card-header">
+      Open Positions
+      <span class="card-badge" id="open-badge">{{ open_trades|length }}</span>
+    </div>
+    <div class="card-body">
+      {% if open_trades %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Symbol</th><th>Type</th><th>Entry</th><th>SL</th><th>LTP</th><th>P&L</th><th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="open-trades-tbody">
+          {% for t in open_trades %}
+          <tr id="trade-row-{{ t.trade_id }}">
+            <td>{{ t.symbol }}</td>
+            <td><span class="badge {{ 'badge-ce' if t.option_type == 'CE' else 'badge-pe' }}">{{ t.option_type }}</span></td>
+            <td>{{ "%.2f"|format(t.entry_price or 0) }}</td>
+            <td class="sl-cell">{{ "%.2f"|format(t.current_sl or 0) }}</td>
+            <td class="ltp-cell" id="ltp-{{ t.trade_id }}">--</td>
+            <td class="pnl-cell" id="pnl-{{ t.trade_id }}">₹0.00</td>
+            <td>
+              <button class="btn btn-sm btn-danger"
+                onclick="exitTrade('{{ t.trade_id }}')">EXIT</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">No open positions</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Limits Bar -->
+<div class="card limits-card">
+  <div class="card-header">Daily Limits</div>
+  <div class="card-body limits-body">
+    <div class="limit-item">
+      <span class="limit-label">Max Loss</span>
+      <div class="limit-bar">
+        <div class="limit-fill loss-fill" id="loss-bar" style="width:0%"></div>
+      </div>
+      <span class="limit-val">₹{{ "%.0f"|format(settings.max_daily_loss) }}</span>
+    </div>
+    <div class="limit-item">
+      <span class="limit-label">Max Profit</span>
+      <div class="limit-bar">
+        <div class="limit-fill profit-fill" id="profit-bar" style="width:0%"></div>
+      </div>
+      <span class="limit-val">₹{{ "%.0f"|format(settings.max_daily_profit) }}</span>
+    </div>
+    <div class="limit-item">
+      <span class="limit-label">Trades</span>
+      <div class="limit-bar">
+        <div class="limit-fill trades-fill" id="trades-bar"
+          style="width:{{ [daily.trades_taken / [settings.max_trades_per_day,1]|max * 100, 100]|min }}%">
+        </div>
+      </div>
+      <span class="limit-val">{{ daily.trades_taken }} / {{ settings.max_trades_per_day }}</span>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MAX_LOSS = {{ settings.max_daily_loss }};
+const MAX_PROFIT = {{ settings.max_daily_profit }};
+const MAX_TRADES = {{ settings.max_trades_per_day }};
+
+function saveQuickSettings() {
+  const payload = {
+    trading_enabled: document.getElementById('ctrl-trading-enabled').checked,
+    paper_trading: document.getElementById('ctrl-paper-trading').checked,
+    live_trading: !document.getElementById('ctrl-paper-trading').checked,
+    ce_enabled: document.getElementById('ctrl-ce-enabled').checked,
+    pe_enabled: document.getElementById('ctrl-pe-enabled').checked,
+    underlying: document.getElementById('ctrl-underlying').value,
+    strike_selection: document.getElementById('ctrl-strike').value,
+    num_lots: parseInt(document.getElementById('ctrl-lots').value),
+  };
+  fetch('/api/settings', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  })
+  .then(r => r.json())
+  .then(d => showToast(d.status === 'ok' ? 'Settings saved' : d.message, d.status))
+  .catch(() => showToast('Save failed', 'error'));
+}
+
+function exitTrade(tradeId) {
+  if (!confirm('Exit trade ' + tradeId + '?')) return;
+  fetch('/api/trades/' + tradeId + '/exit', {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      showToast(d.status === 'ok' ? 'Trade exited' : d.message, d.status);
+      if (d.status === 'ok') {
+        const row = document.getElementById('trade-row-' + tradeId);
+        if (row) row.remove();
+      }
+    });
+}
+
+// Live updates via socket
+socket.on('stats_update', function(data) {
+  document.getElementById('daily-pnl').textContent = '₹' + data.realized_pnl.toFixed(2);
+  document.getElementById('daily-trades').textContent = data.trades_taken;
+  const lossBar = document.getElementById('loss-bar');
+  const profitBar = document.getElementById('profit-bar');
+  const tradesBar = document.getElementById('trades-bar');
+  if (data.realized_pnl < 0) {
+    lossBar.style.width = Math.min(Math.abs(data.realized_pnl) / MAX_LOSS * 100, 100) + '%';
+  }
+  if (data.realized_pnl > 0) {
+    profitBar.style.width = Math.min(data.realized_pnl / MAX_PROFIT * 100, 100) + '%';
+  }
+  tradesBar.style.width = Math.min(data.trades_taken / MAX_TRADES * 100, 100) + '%';
+});
+
+socket.on('trade_update', function(data) {
+  if (data.status === 'CLOSED' || data.status === 'CANCELLED') {
+    const row = document.getElementById('trade-row-' + data.trade_id);
+    if (row) row.remove();
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %} — Trade History{% endblock %}
+{% block page_title %}Trade History{% endblock %}
+
+{% block content %}
+{% set closed = trades | selectattr('status', 'equalto', 'CLOSED') | list %}
+{% set wins = closed | selectattr('realized_pnl', 'ge', 0) | list %}
+{% set losses = closed | selectattr('realized_pnl', 'lt', 0) | list %}
+{% set total_pnl = closed | sum(attribute='realized_pnl') %}
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Trades</div>
+    <div class="stat-value">{{ closed|length }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Win Rate</div>
+    <div class="stat-value positive">
+      {% if closed|length > 0 %}{{ "%.1f"|format(wins|length / closed|length * 100) }}%{% else %}—{% endif %}
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total P&L</div>
+    <div class="stat-value {% if total_pnl >= 0 %}positive{% else %}negative{% endif %}">
+      ₹{{ "%.2f"|format(total_pnl) }}
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">W / L</div>
+    <div class="stat-value">
+      <span class="positive">{{ wins|length }}</span>
+      <span class="muted"> / </span>
+      <span class="negative">{{ losses|length }}</span>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    Closed Trades
+    <span class="card-badge">{{ trades|length }}</span>
+  </div>
+  <div class="card-body">
+    {% if trades %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Trade ID</th>
+            <th>Date</th>
+            <th>Symbol</th>
+            <th>Type</th>
+            <th>Mode</th>
+            <th>Qty</th>
+            <th>Entry</th>
+            <th>Exit</th>
+            <th>SL</th>
+            <th>Reason</th>
+            <th>P&L</th>
+            <th>R</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in trades %}
+          <tr class="{% if t.status == 'CANCELLED' %}row-cancelled{% elif t.realized_pnl >= 0 %}row-win{% else %}row-loss{% endif %}">
+            <td class="mono">{{ t.trade_id }}</td>
+            <td class="muted">{{ t.entry_time[:10] if t.entry_time else '—' }}</td>
+            <td>{{ t.symbol }}</td>
+            <td>
+              <span class="badge {{ 'badge-ce' if t.option_type == 'CE' else 'badge-pe' }}">
+                {{ t.option_type }}
+              </span>
+            </td>
+            <td><span class="badge badge-mode-{{ t.mode }}">{{ t.mode.upper() }}</span></td>
+            <td>{{ t.quantity }}</td>
+            <td>{{ "%.2f"|format(t.entry_price or 0) }}</td>
+            <td>{{ "%.2f"|format(t.exit_price or 0) }}</td>
+            <td class="negative">{{ "%.2f"|format(t.initial_sl or 0) }}</td>
+            <td><span class="badge badge-reason">{{ t.exit_reason or t.status }}</span></td>
+            <td class="{% if t.realized_pnl >= 0 %}positive{% else %}negative{% endif %}">
+              ₹{{ "%.2f"|format(t.realized_pnl) }}
+            </td>
+            <td class="{% if (t.r_multiple or 0) >= 0 %}positive{% else %}negative{% endif %}">
+              {{ "%.2f"|format(t.r_multiple or 0) }}R
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">No trade history yet</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+{% block title %} — Backtest{% endblock %}
+{% block page_title %}Backtest Engine{% endblock %}
+
+{% block content %}
+<div class="section-row">
+  <!-- Run Form -->
+  <div class="card backtest-form">
+    <div class="card-header">New Backtest</div>
+    <div class="card-body">
+      <div class="form-group">
+        <label>Underlying</label>
+        <select id="bt-underlying" class="ctrl-select full-width">
+          <option value="NIFTY">NIFTY</option>
+          <option value="BANKNIFTY">BANKNIFTY</option>
+          <option value="MIDCPNIFTY">MIDCPNIFTY</option>
+          <option value="FINNIFTY">FINNIFTY</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Option Type</label>
+        <select id="bt-option-type" class="ctrl-select full-width">
+          <option value="CE">CE (Call)</option>
+          <option value="PE">PE (Put)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Strike Selection</label>
+        <select id="bt-strike" class="ctrl-select full-width">
+          <option value="ATM">ATM</option>
+          <option value="1 ITM">1 ITM</option>
+          <option value="2 ITM">2 ITM</option>
+          <option value="3 ITM">3 ITM</option>
+          <option value="1 OTM">1 OTM</option>
+          <option value="2 OTM">2 OTM</option>
+          <option value="3 OTM">3 OTM</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Start Date</label>
+        <input type="date" id="bt-start" class="ctrl-input full-width" />
+      </div>
+      <div class="form-group">
+        <label>End Date</label>
+        <input type="date" id="bt-end" class="ctrl-input full-width" />
+      </div>
+      <div class="form-group">
+        <label>Entry Buffer</label>
+        <input type="number" id="bt-buffer" class="ctrl-input full-width"
+          value="1" step="0.5" min="0" />
+      </div>
+      <div class="form-group">
+        <label>Number of Lots</label>
+        <input type="number" id="bt-lots" class="ctrl-input full-width"
+          value="1" min="1" />
+      </div>
+      <button class="btn btn-primary full-width" onclick="runBacktest()">▶ Run Backtest</button>
+    </div>
+  </div>
+
+  <!-- Results Panel -->
+  <div class="card backtest-results" id="results-panel" style="display:none">
+    <div class="card-header">
+      Results
+      <span id="result-status" class="card-badge"></span>
+    </div>
+    <div class="card-body">
+      <div class="stats-grid-sm">
+        <div class="stat-mini"><div class="stat-label">Total Trades</div><div class="stat-value" id="r-total">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Win Rate</div><div class="stat-value positive" id="r-winrate">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Total P&L</div><div class="stat-value" id="r-pnl">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Profit Factor</div><div class="stat-value" id="r-pf">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Avg Win</div><div class="stat-value positive" id="r-avgwin">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Avg Loss</div><div class="stat-value negative" id="r-avgloss">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Expectancy</div><div class="stat-value" id="r-exp">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Max Drawdown</div><div class="stat-value negative" id="r-dd">—</div></div>
+        <div class="stat-mini"><div class="stat-label">Avg R</div><div class="stat-value" id="r-avgr">—</div></div>
+        <div class="stat-mini"><div class="stat-label">W / L</div><div class="stat-value" id="r-wl">—</div></div>
+      </div>
+
+      <div class="chart-container">
+        <canvas id="equity-chart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Session History -->
+<div class="card">
+  <div class="card-header">Backtest Sessions</div>
+  <div class="card-body">
+    {% if sessions %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Name</th><th>Underlying</th><th>Strike</th><th>Type</th>
+            <th>Period</th><th>Trades</th><th>Win%</th><th>P&L</th><th>PF</th><th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in sessions %}
+          <tr>
+            <td class="small">{{ s.name[:40] }}</td>
+            <td>{{ s.underlying }}</td>
+            <td>{{ s.strike_selection }}</td>
+            <td><span class="badge {{ 'badge-ce' if s.option_type == 'CE' else 'badge-pe' }}">{{ s.option_type }}</span></td>
+            <td class="muted small">{{ s.start_date }} → {{ s.end_date }}</td>
+            <td>{{ s.total_trades }}</td>
+            <td class="positive">{{ "%.1f"|format(s.win_rate) }}%</td>
+            <td class="{% if s.total_pnl >= 0 %}positive{% else %}negative{% endif %}">₹{{ "%.0f"|format(s.total_pnl) }}</td>
+            <td>{{ "%.2f"|format(s.profit_factor) }}</td>
+            <td><span class="badge badge-status-{{ s.status.lower() }}">{{ s.status }}</span></td>
+            <td>
+              <button class="btn btn-sm btn-outline" onclick="loadSession({{ s.id }})">View</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteSession({{ s.id }})">✕</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">No backtest sessions yet</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+let equityChart = null;
+let pollInterval = null;
+
+function runBacktest() {
+  const payload = {
+    underlying: document.getElementById('bt-underlying').value,
+    option_type: document.getElementById('bt-option-type').value,
+    strike_selection: document.getElementById('bt-strike').value,
+    start_date: document.getElementById('bt-start').value,
+    end_date: document.getElementById('bt-end').value,
+    entry_buffer: parseFloat(document.getElementById('bt-buffer').value),
+    num_lots: parseInt(document.getElementById('bt-lots').value),
+  };
+
+  if (!payload.start_date || !payload.end_date) {
+    showToast('Select date range', 'error'); return;
+  }
+
+  fetch('/backtest/run', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.status === 'ok') {
+      showToast('Backtest started', 'ok');
+      document.getElementById('results-panel').style.display = '';
+      document.getElementById('result-status').textContent = 'RUNNING';
+      pollResults(d.data.id);
+    } else {
+      showToast(d.message, 'error');
+    }
+  });
+}
+
+function pollResults(id) {
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = setInterval(() => {
+    fetch('/backtest/' + id)
+      .then(r => r.json())
+      .then(d => {
+        if (d.status === 'ok') {
+          const s = d.data;
+          if (s.status === 'DONE' || s.status === 'FAILED') {
+            clearInterval(pollInterval);
+            displayResults(s);
+          }
+          document.getElementById('result-status').textContent = s.status;
+        }
+      });
+  }, 3000);
+}
+
+function loadSession(id) {
+  document.getElementById('results-panel').style.display = '';
+  fetch('/backtest/' + id)
+    .then(r => r.json())
+    .then(d => { if (d.status === 'ok') displayResults(d.data); });
+}
+
+function displayResults(s) {
+  document.getElementById('result-status').textContent = s.status;
+  document.getElementById('r-total').textContent = s.total_trades;
+  document.getElementById('r-winrate').textContent = s.win_rate.toFixed(1) + '%';
+  const pnl = s.total_pnl;
+  const pnlEl = document.getElementById('r-pnl');
+  pnlEl.textContent = '₹' + pnl.toFixed(2);
+  pnlEl.className = 'stat-value ' + (pnl >= 0 ? 'positive' : 'negative');
+  document.getElementById('r-pf').textContent = s.profit_factor.toFixed(2);
+  document.getElementById('r-avgwin').textContent = '₹' + s.avg_win.toFixed(2);
+  document.getElementById('r-avgloss').textContent = '₹' + s.avg_loss.toFixed(2);
+  const exp = s.expectancy;
+  const expEl = document.getElementById('r-exp');
+  expEl.textContent = '₹' + exp.toFixed(2);
+  expEl.className = 'stat-value ' + (exp >= 0 ? 'positive' : 'negative');
+  document.getElementById('r-dd').textContent = '₹' + s.max_drawdown.toFixed(2);
+  document.getElementById('r-avgr').textContent = s.avg_r_multiple.toFixed(2) + 'R';
+  document.getElementById('r-wl').textContent = s.winning_trades + 'W / ' + s.losing_trades + 'L';
+
+  if (s.equity_curve && s.equity_curve.length > 0) {
+    renderEquityCurve(s.equity_curve);
+  }
+}
+
+function renderEquityCurve(data) {
+  const ctx = document.getElementById('equity-chart').getContext('2d');
+  if (equityChart) equityChart.destroy();
+  equityChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [{
+        label: 'Equity (₹)',
+        data: data.map(d => d.equity),
+        borderColor: '#00d4a3',
+        backgroundColor: 'rgba(0,212,163,0.08)',
+        borderWidth: 2,
+        pointRadius: 3,
+        fill: true,
+        tension: 0.3,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {display: false},
+        tooltip: {
+          callbacks: {
+            label: ctx => '₹' + ctx.raw.toFixed(2)
+          }
+        }
+      },
+      scales: {
+        x: {ticks: {color:'#8b97a2', maxTicksLimit: 10}, grid: {color:'#1e2a35'}},
+        y: {ticks: {color:'#8b97a2', callback: v => '₹'+v}, grid: {color:'#1e2a35'}},
+      }
+    }
+  });
+}
+
+function deleteSession(id) {
+  if (!confirm('Delete this backtest session?')) return;
+  fetch('/backtest/' + id + '/delete', {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      showToast(d.status === 'ok' ? 'Deleted' : d.message, d.status);
+      if (d.status === 'ok') setTimeout(() => location.reload(), 800);
+    });
+}
+</script>
+{% endblock %}

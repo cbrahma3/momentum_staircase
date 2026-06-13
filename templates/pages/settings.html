@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block title %} — Settings{% endblock %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+<div class="section-row">
+  <!-- Trading Controls -->
+  <div class="card">
+    <div class="card-header">Trading Controls</div>
+    <div class="card-body">
+      <div class="form-group">
+        <label>Trading Enabled</label>
+        <label class="toggle">
+          <input type="checkbox" id="s-trading-enabled"
+            {% if settings.trading_enabled %}checked{% endif %}>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label>Paper Trading</label>
+        <label class="toggle">
+          <input type="checkbox" id="s-paper-trading"
+            {% if settings.paper_trading %}checked{% endif %}
+            onchange="onPaperChange(this)">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label>Live Trading</label>
+        <label class="toggle">
+          <input type="checkbox" id="s-live-trading"
+            {% if settings.live_trading %}checked{% endif %}
+            onchange="onLiveChange(this)">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label>CE Enabled</label>
+        <label class="toggle">
+          <input type="checkbox" id="s-ce-enabled"
+            {% if settings.ce_enabled %}checked{% endif %}>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label>PE Enabled</label>
+        <label class="toggle">
+          <input type="checkbox" id="s-pe-enabled"
+            {% if settings.pe_enabled %}checked{% endif %}>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Instrument Settings -->
+  <div class="card">
+    <div class="card-header">Instrument</div>
+    <div class="card-body">
+      <div class="form-group">
+        <label>Underlying</label>
+        <select id="s-underlying" class="ctrl-select full-width">
+          {% for u in ['NIFTY','BANKNIFTY','MIDCPNIFTY','FINNIFTY'] %}
+          <option value="{{ u }}" {% if settings.underlying == u %}selected{% endif %}>{{ u }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Expiry</label>
+        <select id="s-expiry" class="ctrl-select full-width">
+          <option value="current_weekly" {% if settings.expiry_type == 'current_weekly' %}selected{% endif %}>Current Weekly</option>
+          <option value="next_weekly" {% if settings.expiry_type == 'next_weekly' %}selected{% endif %}>Next Weekly</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Strike Selection</label>
+        <select id="s-strike" class="ctrl-select full-width">
+          {% for s in ['ATM','1 ITM','2 ITM','3 ITM','1 OTM','2 OTM','3 OTM'] %}
+          <option value="{{ s }}" {% if settings.strike_selection == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Number of Lots</label>
+        <input type="number" id="s-lots" class="ctrl-input full-width"
+          value="{{ settings.num_lots }}" min="1" max="50">
+      </div>
+      <div class="form-group">
+        <label>Entry Buffer (pts)</label>
+        <input type="number" id="s-buffer" class="ctrl-input full-width"
+          value="{{ settings.entry_buffer }}" step="0.5" min="0">
+      </div>
+    </div>
+  </div>
+
+  <!-- Risk & Time -->
+  <div class="card">
+    <div class="card-header">Risk & Time</div>
+    <div class="card-body">
+      <div class="form-group">
+        <label>Start Time</label>
+        <input type="time" id="s-start-time" class="ctrl-input full-width"
+          value="{{ settings.start_time }}">
+      </div>
+      <div class="form-group">
+        <label>End Time</label>
+        <input type="time" id="s-end-time" class="ctrl-input full-width"
+          value="{{ settings.end_time }}">
+      </div>
+      <div class="form-group">
+        <label>Max Trades / Day</label>
+        <input type="number" id="s-max-trades" class="ctrl-input full-width"
+          value="{{ settings.max_trades_per_day }}" min="1" max="50">
+      </div>
+      <div class="form-group">
+        <label>Max Open Positions</label>
+        <input type="number" id="s-max-positions" class="ctrl-input full-width"
+          value="{{ settings.max_open_positions }}" min="1" max="10">
+      </div>
+      <div class="form-group">
+        <label>Max Daily Loss (₹)</label>
+        <input type="number" id="s-max-loss" class="ctrl-input full-width"
+          value="{{ settings.max_daily_loss }}" min="0">
+      </div>
+      <div class="form-group">
+        <label>Max Daily Profit (₹)</label>
+        <input type="number" id="s-max-profit" class="ctrl-input full-width"
+          value="{{ settings.max_daily_profit }}" min="0">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Save + Broker Actions -->
+<div class="action-bar">
+  <button class="btn btn-primary btn-lg" onclick="saveAllSettings()">💾 Save All Settings</button>
+  <div class="broker-actions">
+    <span class="broker-status-label">
+      Broker: <strong id="broker-status-text">{{ 'Connected' if broker_connected else 'Disconnected' }}</strong>
+    </span>
+    <button class="btn btn-outline" onclick="connectBroker()">Connect Angel One</button>
+    <button class="btn btn-outline" onclick="disconnectBroker()">Disconnect</button>
+  </div>
+</div>
+
+<!-- Live trading confirmation modal -->
+<div class="modal" id="live-confirm-modal">
+  <div class="modal-box">
+    <div class="modal-title">⚠️ Enable Live Trading?</div>
+    <div class="modal-body">
+      Real money orders will be placed on Angel One.<br>
+      Make sure credentials are correct and broker is connected.
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" onclick="confirmLive()">Enable Live</button>
+      <button class="btn btn-outline" onclick="cancelLive()">Cancel</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let liveConfirmed = false;
+
+function onPaperChange(el) {
+  if (el.checked) {
+    document.getElementById('s-live-trading').checked = false;
+  }
+}
+
+function onLiveChange(el) {
+  if (el.checked && !liveConfirmed) {
+    el.checked = false;
+    document.getElementById('live-confirm-modal').style.display = 'flex';
+  } else if (el.checked) {
+    document.getElementById('s-paper-trading').checked = false;
+  }
+}
+
+function confirmLive() {
+  liveConfirmed = true;
+  document.getElementById('live-confirm-modal').style.display = 'none';
+  document.getElementById('s-live-trading').checked = true;
+  document.getElementById('s-paper-trading').checked = false;
+}
+
+function cancelLive() {
+  document.getElementById('live-confirm-modal').style.display = 'none';
+  document.getElementById('s-live-trading').checked = false;
+}
+
+function saveAllSettings() {
+  const payload = {
+    trading_enabled: document.getElementById('s-trading-enabled').checked,
+    paper_trading: document.getElementById('s-paper-trading').checked,
+    live_trading: document.getElementById('s-live-trading').checked,
+    ce_enabled: document.getElementById('s-ce-enabled').checked,
+    pe_enabled: document.getElementById('s-pe-enabled').checked,
+    underlying: document.getElementById('s-underlying').value,
+    expiry_type: document.getElementById('s-expiry').value,
+    strike_selection: document.getElementById('s-strike').value,
+    num_lots: parseInt(document.getElementById('s-lots').value),
+    entry_buffer: parseFloat(document.getElementById('s-buffer').value),
+    start_time: document.getElementById('s-start-time').value,
+    end_time: document.getElementById('s-end-time').value,
+    max_trades_per_day: parseInt(document.getElementById('s-max-trades').value),
+    max_open_positions: parseInt(document.getElementById('s-max-positions').value),
+    max_daily_loss: parseFloat(document.getElementById('s-max-loss').value),
+    max_daily_profit: parseFloat(document.getElementById('s-max-profit').value),
+  };
+
+  fetch('/api/settings', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  })
+  .then(r => r.json())
+  .then(d => showToast(d.status === 'ok' ? '✓ Settings saved' : d.message, d.status))
+  .catch(() => showToast('Save failed', 'error'));
+}
+
+function connectBroker() {
+  fetch('/api/broker/connect', {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      showToast(d.message, d.status);
+      document.getElementById('broker-status-text').textContent =
+        d.status === 'ok' ? 'Connected' : 'Disconnected';
+    });
+}
+
+function disconnectBroker() {
+  fetch('/api/broker/disconnect', {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      showToast(d.message, d.status);
+      document.getElementById('broker-status-text').textContent = 'Disconnected';
+    });
+}
+</script>
+{% endblock %}
