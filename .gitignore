@@ -1,40 +1,21 @@
-```gitignore
-# Python cache
+```
+# Python
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 
-# Virtual environments
-venv/
-.venv/
-env/
+# Logs and temp files
+*.log
+*.tmp
+*.swp
 
-# Local environment settings
+# Environment
 .env
 .env.local
 *.env.*
 
-# Logs
-*.log
-
-# Temporary files
-*.tmp
-*.swp
-*.swo
-
-# OS generated files
-.DS_Store
-Thumbs.db
-
-# Coverage reports
-coverage/
-htmlcov/
-.coverage
-
-# Pytest cache
-.pytest_cache/
-
-# MyPy cache
-.mypy_cache/
+# Editors
+.vscode/
+.idea/
 ```
