@@ -110,3 +110,13 @@ def logs_page():
 @dashboard_bp.route("/health")
 def health():
     return {"status": "ok", "service": "momentum-staircase"}, 200
+
+
+@dashboard_bp.route("/system-health")
+def system_health_page():
+    settings = Settings.get_all()
+    return render_template(
+        "pages/health.html",
+        page="health",
+        settings=settings,
+    )

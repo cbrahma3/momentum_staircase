@@ -29,6 +29,11 @@ class Config:
     TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 
+    # Delta Exchange (Paper Trading)
+    DELTA_API_KEY = os.environ.get("DELTA_API_KEY", "")
+    DELTA_API_SECRET = os.environ.get("DELTA_API_SECRET", "")
+    DELTA_PAPER_MODE = os.environ.get("DELTA_PAPER_MODE", "true").lower() == "true"
+
     # Timezone
     TIMEZONE = "Asia/Kolkata"
 
@@ -41,11 +46,34 @@ class Config:
     # Candle timeframe
     CANDLE_TIMEFRAME_MINUTES = 3
 
+    # Timeframe mapping for API calls
+    TIMEFRAME_MAP = {
+        "1m": "ONE_MINUTE",
+        "3m": "THREE_MINUTE",
+        "5m": "FIVE_MINUTE",
+        "15m": "FIFTEEN_MINUTE",
+        "30m": "THIRTY_MINUTE",
+        "1h": "ONE_HOUR",
+        "4h": "FOUR_HOUR",
+    }
+
+    # Delta Exchange timeframe mapping
+    DELTA_TIMEFRAME_MAP = {
+        "1m": 60,
+        "3m": 180,
+        "5m": 300,
+        "15m": 900,
+        "30m": 1800,
+        "1h": 3600,
+        "4h": 14400,
+    }
+
     # Default trading settings (overridden by DB settings)
     DEFAULT_SETTINGS = {
         "trading_enabled": False,
         "paper_trading": True,
         "live_trading": False,
+        "delta_paper_mode": False,
         "underlying": "NIFTY",
         "expiry_type": "current_weekly",
         "strike_selection": "ATM",
@@ -59,6 +87,7 @@ class Config:
         "max_daily_profit": 10000.0,
         "ce_enabled": True,
         "pe_enabled": True,
+        "timeframe": "3m",  # Default timeframe for DELTA_PAPER
     }
 
     # Underlying to lot size mapping
@@ -67,6 +96,7 @@ class Config:
         "BANKNIFTY": 15,
         "MIDCPNIFTY": 75,
         "FINNIFTY": 40,
+        "BTCUSD": 1,  # Delta Exchange BTC
     }
 
     # Underlying to strike gap mapping
@@ -75,4 +105,5 @@ class Config:
         "BANKNIFTY": 100,
         "MIDCPNIFTY": 25,
         "FINNIFTY": 50,
+        "BTCUSD": 500,  # BTC strike gap
     }

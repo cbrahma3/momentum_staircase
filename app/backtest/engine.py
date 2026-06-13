@@ -55,10 +55,27 @@ def _fetch_historical_candles(token: str, exchange: str, day: date) -> list:
     from_date = datetime.combine(day, MARKET_OPEN).strftime("%Y-%m-%d %H:%M")
     to_date = datetime.combine(day, MARKET_CLOSE).strftime("%Y-%m-%d %H:%M")
 
+    logger.info(f"Fetching candles for {token} on {day}: {from_date} to {to_date}")
+    
     raw = broker.get_candles(token, exchange, "THREE_MINUTE", from_date, to_date)
+    
     if not raw:
+        logger.warning(f"No candles returned for {token} on {day}")
+        # Log diagnostic info
+        if broker.is_connected():
+            logger.warning(f"Broker is connected but no data returned - API may have no data for this date")
+        else:
+            logger.warning(f"Broker is NOT connected - cannot fetch historical data")
         return []
 
+    logger.info(f"Fetched {len(raw)} candles for {token} on {day}")
+    
+    # Validate candle data
+    if raw:
+        first_candle = raw[0]
+        last_candle = raw[-1]
+        logger.debug(f"First candle: {first_candle.get('time')} | Last candle: {last_candle.get('time')}")
+    
     raw.sort(key=lambda x: x["time"])
     candles = [Candle.from_dict(c) for c in raw]
     return candles
@@ -290,9 +307,20 @@ def _run_backtest_internal(session: BacktestSession, app):
         if spot_info and broker.is_connected():
             from_date = datetime.combine(day, MARKET_OPEN).strftime("%Y-%m-%d %H:%M")
             to_date = (datetime.combine(day, MARKET_OPEN) + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M")
+            logger.info(f"Fetching spot candles for {underlying} on {day}")
             spot_candles = broker.get_candles(spot_info["token"], spot_info["exchange"], "THREE_MINUTE", from_date, to_date)
             if spot_candles:
                 spot_price = spot_candles[0].get("close", 0)
+                logger.info(f"Spot price for {underlying} on {day}: {spot_price}")
+            else:
+                logger.warning(f"No spot candles for {underlying} on {day} - API returned empty")
+        
+        if not broker.is_connected():
+            logger.error(f"Broker not connected - cannot fetch spot data for backtest")
+            session.status = "FAILED"
+            session.error_message = f"Broker not connected. Please connect to Angel One before running backtest."
+            db.session.commit()
+            return
 
         if spot_price <= 0:
             logger.warning(f"No spot for {underlying} on {day} — skipping")

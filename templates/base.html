@@ -37,6 +37,11 @@
         <span class="nav-icon">◇</span> Backtest
       </a>
     </li>
+    <li class="{{ 'active' if page == 'health' }}">
+      <a href="{{ url_for('dashboard.system_health_page') }}">
+        <span class="nav-icon">♥</span> Health
+      </a>
+    </li>
     <li class="{{ 'active' if page == 'settings' }}">
       <a href="{{ url_for('dashboard.settings_page') }}">
         <span class="nav-icon">◆</span> Settings

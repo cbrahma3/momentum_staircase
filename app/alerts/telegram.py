@@ -8,12 +8,66 @@ from loguru import logger
 
 _BOT_TOKEN = None
 _CHAT_ID = None
+_connected = False
 
 
 def _get_credentials():
     global _BOT_TOKEN, _CHAT_ID
     _BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     _CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+
+
+def is_configured():
+    """Check if Telegram is configured with credentials."""
+    _get_credentials()
+    return bool(_BOT_TOKEN and _CHAT_ID)
+
+
+def is_connected():
+    """Check if Telegram bot is reachable."""
+    global _connected
+    _get_credentials()
+    if not _BOT_TOKEN or not _CHAT_ID:
+        return False
+    
+    try:
+        resp = requests.get(f"https://api.telegram.org/bot{_BOT_TOKEN}/getMe", timeout=5)
+        _connected = resp.ok
+        return _connected
+    except Exception:
+        _connected = False
+        return False
+
+
+def test_connection():
+    """
+    Send a test message to verify Telegram connectivity.
+    Returns (success: bool, message: str)
+    """
+    _get_credentials()
+    if not _BOT_TOKEN or not _CHAT_ID:
+        return False, "Telegram credentials not configured"
+    
+    url = f"https://api.telegram.org/bot{_BOT_TOKEN}/sendMessage"
+    try:
+        resp = requests.post(
+            url,
+            json={
+                "chat_id": _CHAT_ID,
+                "text": "✅ <b>Momentum Staircase - Test Message</b>\n\nTelegram integration is working correctly!",
+                "parse_mode": "HTML"
+            },
+            timeout=10,
+        )
+        if resp.ok:
+            _connected = True
+            return True, "Test message sent successfully"
+        else:
+            _connected = False
+            return False, f"Telegram API error: {resp.text}"
+    except Exception as e:
+        _connected = False
+        return False, f"Connection error: {str(e)}"
 
 
 def _send(message: str):
@@ -31,8 +85,12 @@ def _send(message: str):
         )
         if not resp.ok:
             logger.warning(f"Telegram send failed: {resp.text}")
+            _connected = False
+        else:
+            _connected = True
     except Exception as e:
         logger.error(f"Telegram error: {e}")
+        _connected = False
 
 
 def alert_signal(symbol: str, option_type: str, entry_trigger: float, initial_sl: float, mode: str):
@@ -46,10 +104,11 @@ def alert_signal(symbol: str, option_type: str, entry_trigger: float, initial_sl
     )
 
 
-def alert_entry(symbol: str, option_type: str, entry_price: float, sl: float, qty: int, mode: str):
+def alert_entry(symbol: str, option_type: str, entry_price: float, sl: float, qty: int, mode: str, timeframe: str = None):
     emoji = "🟢" if option_type == "CE" else "🔴"
+    tf_info = f"\nTF: {timeframe}" if timeframe else ""
     _send(
-        f"{emoji} <b>ENTRY [{mode.upper()}]</b>\n"
+        f"{emoji} <b>ENTRY [{mode.upper()}]</b>{tf_info}\n"
         f"Symbol: <code>{symbol}</code>\n"
         f"Entry: {entry_price:.2f}\n"
         f"SL: {sl:.2f}\n"

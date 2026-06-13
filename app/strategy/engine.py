@@ -118,23 +118,44 @@ def _check_daily_limits(s: dict, stats: DailyStats) -> tuple:
 
 # ── Candle Fetching ───────────────────────────────────────────────────────────
 
-def _fetch_candles_for_token(token: str, exchange: str) -> list:
-    """Fetch last 5 completed 3-min candles for a symbol token."""
+def _fetch_candles_for_token(token: str, exchange: str, timeframe: str = None) -> list:
+    """
+    Fetch last 5 completed candles for a symbol token.
+    For NIFTY strategies, always uses 3-minute timeframe.
+    For DELTA_PAPER (BTC), uses the configured timeframe.
+    """
     from datetime import timedelta
+    from app.config import Config
+    
+    # Determine timeframe - NIFTY is fixed at 3m, DELTA_PAPER uses settings
+    tf = timeframe
+    if not tf:
+        # Check if this is for BTC/Delta
+        if "BTC" in token.upper() or exchange == "DELTA":
+            from app.models import Settings
+            tf = Settings.get("timeframe", "3m")
+        else:
+            tf = "3m"  # Default for NIFTY
+    
+    # Map timeframe to API interval
+    interval = Config.TIMEFRAME_MAP.get(tf, "THREE_MINUTE")
+    
     now = datetime.now(IST)
     to_date = now.strftime("%Y-%m-%d %H:%M")
     from_date = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M")
-
-    raw = broker.get_candles(token, exchange, "THREE_MINUTE", from_date, to_date)
+    
+    raw = broker.get_candles(token, exchange, interval, from_date, to_date)
     if not raw or len(raw) < 3:
         return []
-
+    
     # Sort ascending, drop the last candle if it's still forming
     raw.sort(key=lambda x: x["time"])
-    # Remove last if it's within the current 3-min window
+    
+    # Calculate candle window based on timeframe
+    tf_minutes = int(tf.replace("m", "").replace("h", "60")) if "m" in tf else int(tf.replace("h", "")) * 60
     current_minute = now.minute
-    candle_start_minute = (current_minute // 3) * 3
-    last_candle_time = raw[-1]["time"]
+    candle_start_minute = (current_minute // tf_minutes) * tf_minutes if tf_minutes <= 60 else (current_minute // tf_minutes) * tf_minutes
+    
     # Be conservative: use all but last as "completed"
     completed = raw[:-1]
     if len(completed) < 3:
@@ -260,8 +281,14 @@ def _enter_trade(trade: Trade, fill_price: float, mode: str):
     trade.target_2r = r_levels["target_2r"]
     db.session.commit()
 
+    # Get timeframe for DELTA_PAPER mode
+    timeframe = None
+    if trade.underlying == "BTCUSD" or mode == "paper":
+        from app.models import Settings
+        timeframe = Settings.get("timeframe", "3m")
+
     _log("ENTRY", f"Trade entered: {trade.symbol} @ {fill_price:.2f}", trade_id=trade.trade_id)
-    alerts.alert_entry(trade.symbol, trade.option_type, fill_price, trade.current_sl, trade.quantity, mode)
+    alerts.alert_entry(trade.symbol, trade.option_type, fill_price, trade.current_sl, trade.quantity, mode, timeframe)
 
     try:
         from app import socketio
