@@ -90,6 +90,18 @@
         <input type="number" id="s-buffer" class="ctrl-input full-width"
           value="{{ settings.entry_buffer }}" step="0.5" min="0">
       </div>
+      <div class="form-group">
+        <label>Timeframe (DELTA_PAPER only)</label>
+        <select id="s-timeframe" class="ctrl-select full-width">
+          <option value="1m" {% if settings.timeframe == '1m' %}selected{% endif %}>1 Minute</option>
+          <option value="3m" {% if settings.timeframe == '3m' %}selected{% endif %}>3 Minutes</option>
+          <option value="5m" {% if settings.timeframe == '5m' %}selected{% endif %}>5 Minutes</option>
+          <option value="15m" {% if settings.timeframe == '15m' %}selected{% endif %}>15 Minutes</option>
+          <option value="30m" {% if settings.timeframe == '30m' %}selected{% endif %}>30 Minutes</option>
+          <option value="1h" {% if settings.timeframe == '1h' %}selected{% endif %}>1 Hour</option>
+          <option value="4h" {% if settings.timeframe == '4h' %}selected{% endif %}>4 Hours</option>
+        </select>
+      </div>
     </div>
   </div>
 
@@ -202,6 +214,7 @@ function saveAllSettings() {
     strike_selection: document.getElementById('s-strike').value,
     num_lots: parseInt(document.getElementById('s-lots').value),
     entry_buffer: parseFloat(document.getElementById('s-buffer').value),
+    timeframe: document.getElementById('s-timeframe').value,
     start_time: document.getElementById('s-start-time').value,
     end_time: document.getElementById('s-end-time').value,
     max_trades_per_day: parseInt(document.getElementById('s-max-trades').value),
