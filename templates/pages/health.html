@@ -106,7 +106,7 @@
           <span class="delta-value" id="delta-api-connected">--</span>
         </div>
         <div class="delta-stat">
-          <span class="delta-label">Candles Fetched:</span>
+          <span class="delta-label">Tickers Fetched:</span>
           <span class="delta-value" id="delta-candles-fetched">--</span>
         </div>
         <div class="delta-stat">
@@ -114,7 +114,7 @@
           <span class="delta-value" id="delta-option-chain">--</span>
         </div>
         <div class="delta-stat">
-          <span class="delta-label">Last Candle:</span>
+          <span class="delta-label">Last Ticker:</span>
           <span class="delta-value" id="delta-last-candle" style="font-size: 12px;">--</span>
         </div>
         <div class="delta-stat" style="grid-column: span 2;">
@@ -375,11 +375,11 @@ function refreshDelta() {
           document.getElementById('delta-api-connected').textContent = 
             diag.api_connected ? '✓ Yes' : '✗ No';
           document.getElementById('delta-candles-fetched').textContent = 
-            diag.candles_fetched ? '✓ Yes' : '✗ No';
+            diag.tickers_fetched ? '✓ Yes' : '✗ No';
           document.getElementById('delta-option-chain').textContent = 
             diag.option_chain_fetched ? '✓ Yes' : '✗ No';
           document.getElementById('delta-last-candle').textContent = 
-            diag.last_candle_time || '--';
+            diag.last_ticker_time || '--';
           document.getElementById('delta-last-error').textContent = 
             diag.last_error || 'None';
         }
